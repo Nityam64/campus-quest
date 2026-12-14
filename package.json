@@ -1,0 +1,16 @@
+{
+  "name": "campus-quest",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CampusQuest — Gamified Learning Platform with MongoDB, Express, and Next.js PWA",
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,green \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "seed": "npm --prefix backend run seed",
+    "test": "npm --prefix backend test",
+    "audit:ui": "npx -y unslop-mcp@latest audit frontend/src"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
