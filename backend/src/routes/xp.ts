@@ -154,4 +154,66 @@ router.post("/streak/checkin", requireAuth, async (req, res) => {
   });
 });
 
+router.post("/streak/freeze", requireAuth, async (req, res) => {
+  const user = await User.findById(req.user!.userId);
+  if (!user) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (user.frozenDates?.includes(today)) {
+    res.status(409).json({ error: "Today is already frozen" });
+    return;
+  }
+
+  if (user.freezeTokens <= 0) {
+    res.status(400).json({ error: "No freeze tokens remaining" });
+    return;
+  }
+
+  user.freezeTokens -= 1;
+  user.frozenDates = [...(user.frozenDates || []), today];
+  user.lastActiveDate = today;
+  await user.save();
+
+  await AuditLog.create({
+    action: "rule_update",
+    actorId: user.email,
+    targetUserId: user._id,
+    targetId: today,
+    reason: `Streak freeze applied for ${today} (remaining: ${user.freezeTokens})`,
+    details: { date: today, remainingFreezeTokens: user.freezeTokens },
+  });
+
+  res.json({
+    ok: true,
+    freezeTokens: user.freezeTokens,
+    frozenDates: user.frozenDates,
+    streakDays: user.streakDays,
+  });
+});
+
+router.post("/streak/freeze/reset", requireAuth, async (req, res) => {
+  if (process.env.NODE_ENV === "production") {
+    res.status(403).json({ error: "Dev reset endpoint disabled in production" });
+    return;
+  }
+  const user = await User.findById(req.user!.userId);
+  if (!user) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  user.frozenDates = (user.frozenDates || []).filter((d) => d !== today);
+  user.freezeTokens = Math.max(2, user.freezeTokens);
+  await user.save();
+
+  res.json({
+    ok: true,
+    freezeTokens: user.freezeTokens,
+    frozenDates: user.frozenDates,
+  });
+});
+
 export default router;

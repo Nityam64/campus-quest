@@ -3,7 +3,12 @@
 import { useEffect, useState, useCallback } from "react";
 import { motion } from "framer-motion";
 import { apiFetch, getApiBase } from "../lib/api";
+import { AmbientBackground } from "../components/AmbientBackground";
+import { BatchPulseCard } from "../components/BatchPulseCard";
 import { ClassmatesPanel, type ClassmateItem, type QaPostItem } from "../components/ClassmatesPanel";
+import { LearningQueueCard } from "../components/LearningQueueCard";
+import { LiquidBottomNav, type NavTab } from "../components/LiquidBottomNav";
+import { ProfileHub, type ProfileData } from "../components/ProfileHub";
 
 interface UserProfile {
   id: string;
@@ -19,6 +24,7 @@ interface UserProfile {
   streakDays: number;
   longestStreak: number;
   freezeTokens: number;
+  frozenDates?: string[];
   anonymousMode: boolean;
   leaderboardOptOut: boolean;
   badges: { badgeCode: string; earnedAt: string }[];
@@ -89,8 +95,6 @@ interface XpRuleItem {
   version: number;
 }
 
-type NavTab = "overview" | "quiz" | "quests" | "leagues" | "community" | "store" | "faculty";
-
 export default function HomePage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [tab, setTab] = useState<NavTab>("overview");
@@ -127,13 +131,14 @@ export default function HomePage() {
   } | null>(null);
   const [pendingQueue, setPendingQueue] = useState<QuizQuestionItem[]>([]);
   const [rules, setRules] = useState<XpRuleItem[]>([]);
+  const [profileData, setProfileData] = useState<ProfileData | null>(null);
 
   const loadDashboard = useCallback(async () => {
     try {
       const me = await apiFetch<{ user: UserProfile }>("/api/auth/me");
       setUser(me.user);
 
-      const [ledRes, quizRes, lbRes, batRes, qRes, stRes, cmRes, qaRes] = await Promise.all([
+      const [ledRes, quizRes, lbRes, batRes, qRes, stRes, cmRes, qaRes, profRes] = await Promise.all([
         apiFetch<{ events: XpEventItem[] }>("/api/xp/ledger"),
         apiFetch<{ questions: QuizQuestionItem[]; alreadyCompleted: boolean }>("/api/quiz/daily"),
         apiFetch<{ league: { name: string } | null; entries: LeaderboardEntry[] }>("/api/leaderboard/league"),
@@ -142,6 +147,7 @@ export default function HomePage() {
         apiFetch<{ items: StoreItem[] }>("/api/store/items"),
         apiFetch<{ classmates: ClassmateItem[] }>("/api/community/classmates"),
         apiFetch<{ posts: QaPostItem[] }>("/api/community/qa"),
+        apiFetch<ProfileData>("/api/auth/profile"),
       ]);
 
       setLedger(ledRes.events);
@@ -155,6 +161,7 @@ export default function HomePage() {
       setStoreItems(stRes.items);
       setClassmates(cmRes.classmates);
       setQaPosts(qaRes.posts);
+      setProfileData(profRes);
 
       if (me.user.role === "faculty" || me.user.role === "admin") {
         const [ins, queueRes, rulesRes] = await Promise.all([
@@ -441,13 +448,14 @@ export default function HomePage() {
 
   const navItems: { id: NavTab; label: string }[] = [
     { id: "overview", label: "Overview" },
-    { id: "quiz", label: "Daily Quiz" },
-    { id: "quests", label: "Quests & Badges" },
-    { id: "leagues", label: "Leagues & Battles" },
-    { id: "community", label: "Classmates & Community" },
-    { id: "store", label: "Rewards Store" },
+    { id: "quiz", label: "Quiz" },
+    { id: "quests", label: "Quests" },
+    { id: "leagues", label: "Leagues" },
+    { id: "community", label: "Classmates" },
+    { id: "store", label: "Rewards" },
+    { id: "profile", label: "Profile" },
     ...(user.role === "faculty" || user.role === "admin"
-      ? [{ id: "faculty" as const, label: "Faculty Console" }]
+      ? [{ id: "faculty" as const, label: "Faculty" }]
       : []),
   ];
 
@@ -462,7 +470,8 @@ export default function HomePage() {
     ledgerFilter === "all" ? ledger : ledger.filter((ev) => ev.ruleKey === ledgerFilter);
 
   return (
-    <div className="min-h-screen bg-[#F6F5F0] text-slate-900 pb-16 lg:pb-0">
+    <div className="relative min-h-screen bg-[#F6F5F0] pb-24 text-slate-900">
+      <AmbientBackground />
       {/* Sticky Top Command Bar */}
       <header className="sticky top-0 z-30 border-b border-[#E5E2D9] bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
@@ -503,36 +512,9 @@ export default function HomePage() {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6">
-        {/* Persistent Left Navigation Rail (Desktop) */}
-        <aside className="hidden w-56 shrink-0 lg:block">
-          <nav className="sticky top-20 space-y-1">
-            {navItems.map((item) => {
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setTab(item.id)}
-                  className={`relative flex w-full items-center rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
-                    active ? "text-[#1D4ED8]" : "text-slate-600 hover:bg-[#EFECE4]/60 hover:text-slate-900"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="activeNavPill"
-                      className="absolute inset-0 rounded-lg border border-blue-200 bg-white shadow-sm"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    />
-                  )}
-                  <span className="relative z-10">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
+      <div className="relative z-10 mx-auto max-w-6xl px-4 py-6">
         {/* Main Content */}
-        <main className="min-w-0 flex-1 space-y-5">
+        <main className="min-w-0 space-y-5">
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
               {error}
@@ -575,74 +557,45 @@ export default function HomePage() {
                 </div>
               </section>
 
-              {/* Bento Row: Consistency Heatmap + Controls */}
+              {/* Bento Row: Today's Learning Queue + Batch Pulse & Peer Feed */}
               <div className="grid gap-4 lg:grid-cols-12">
-                <section className="card-elevated rounded-xl p-5 lg:col-span-7">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-slate-900">12-Week Learning Consistency</h2>
-                    <span className="text-[11px] text-slate-500">Verifiable daily actions</span>
-                  </div>
-                  <div className="mt-3 grid grid-cols-12 gap-1.5">
-                    {Array.from({ length: 48 }, (_, i) => {
-                      const active = (i + user.streakDays) % 5 !== 0;
-                      const high = (i + user.totalXp) % 7 === 0;
-                      return (
-                        <div
-                          key={i}
-                          className={`h-3.5 rounded-[3px] ${
-                            high
-                              ? "bg-[#059669]"
-                              : active
-                                ? "bg-emerald-200"
-                                : "bg-[#EFECE4]"
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button
-                      onClick={handleCheckin}
-                      className="rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800"
-                    >
-                      Daily Streak Check-in
-                    </button>
-                    <button
-                      onClick={() => togglePrivacy("leaderboardOptOut")}
-                      className="rounded-lg border border-[#E5E2D9] bg-[#F6F5F0] px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-[#EFECE4]"
-                    >
-                      Leaderboard Opt-Out: {user.leaderboardOptOut ? "ON" : "OFF"}
-                    </button>
-                  </div>
-                </section>
+                <LearningQueueCard
+                  streakDays={user.streakDays}
+                  freezeTokens={user.freezeTokens}
+                  frozenDates={user.frozenDates || []}
+                  quizCompleted={quizCompleted}
+                  codingCountToday={ledger.filter((e) => !e.voided && e.ruleKey.startsWith("coding_")).length}
+                  onStartQuiz={() => setTab("quiz")}
+                  onVerifyPractice={async (ruleKey, sourceId) => {
+                    const res = await apiFetch<{ xpDelta: number }>("/api/quests/practice", {
+                      method: "POST",
+                      body: JSON.stringify({ ruleKey, sourceId }),
+                    });
+                    setStatusMsg(`Verified ${ruleKey} (+${res.xpDelta} XP).`);
+                    await loadDashboard();
+                  }}
+                  onFreezeToday={async () => {
+                    const res = await apiFetch<{ freezeTokens: number }>("/api/xp/streak/freeze", {
+                      method: "POST",
+                    });
+                    setStatusMsg(`Streak frozen for today! Remaining freeze tokens: ${res.freezeTokens}.`);
+                    await loadDashboard();
+                  }}
+                  onResetFreeze={async () => {
+                    const res = await apiFetch<{ freezeTokens: number }>("/api/xp/streak/freeze/reset", {
+                      method: "POST",
+                    });
+                    setStatusMsg(`Dev reset: Freeze state cleared (${res.freezeTokens}/3 tokens).`);
+                    await loadDashboard();
+                  }}
+                  onNotice={(msg) => setStatusMsg(msg)}
+                />
 
-                <section className="card-elevated rounded-xl p-5 lg:col-span-5">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-slate-900">Batch Activity</h2>
-                    <button
-                      onClick={() => setTab("community")}
-                      className="text-xs font-medium text-[#1D4ED8] hover:underline"
-                    >
-                      View all
-                    </button>
-                  </div>
-                  <div className="mt-3 space-y-2.5">
-                    {classmates.slice(0, 4).map((c) => (
-                      <div
-                        key={c.id}
-                        className="flex items-center justify-between rounded-lg bg-[#F6F5F0] px-3 py-2 text-xs"
-                      >
-                        <div>
-                          <p className="font-semibold text-slate-900">{c.displayName}</p>
-                          <p className="text-[11px] text-slate-500">{c.focusTopic}</p>
-                        </div>
-                        <span className="tabular-nums font-semibold text-[#1D4ED8]">
-                          {c.weeklyXp} XP
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+                <BatchPulseCard
+                  classmates={classmates}
+                  qaCount={qaPosts.length}
+                  onOpenCommunity={() => setTab("community")}
+                />
               </div>
 
               {/* Immutable XP Ledger */}
@@ -958,6 +911,10 @@ export default function HomePage() {
             </section>
           )}
 
+          {tab === "profile" && profileData && (
+            <ProfileHub user={user} profile={profileData} onTogglePrivacy={togglePrivacy} />
+          )}
+
           {tab === "faculty" && insights && (
             <div className="space-y-6">
               <section className="grid grid-cols-3 gap-3">
@@ -1037,20 +994,8 @@ export default function HomePage() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-around border-t border-[#E5E2D9] bg-white px-2 py-2 lg:hidden">
-        {navItems.slice(0, 5).map((item) => (
-          <button
-            key={item.id}
-            onClick={() => setTab(item.id)}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
-              tab === item.id ? "bg-[#1D4ED8] text-white" : "text-slate-600"
-            }`}
-          >
-            {item.label.split(" ")[0]}
-          </button>
-        ))}
-      </nav>
+      {/* Liquid Bubble Icon Bottom Navigation Bar */}
+      <LiquidBottomNav items={navItems} activeTab={tab} onSelect={setTab} />
     </div>
   );
 }

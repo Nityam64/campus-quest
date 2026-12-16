@@ -14,6 +14,7 @@ export interface IUser extends Document {
   streakDays: number;
   longestStreak: number;
   freezeTokens: number;
+  frozenDates: string[];
   lastActiveDate: string | null;
   leagueId: mongoose.Types.ObjectId | null;
   anonymousMode: boolean;
@@ -38,6 +39,7 @@ const UserSchema = new Schema<IUser>(
     streakDays: { type: Number, default: 0, min: 0 },
     longestStreak: { type: Number, default: 0, min: 0 },
     freezeTokens: { type: Number, default: 2, min: 0 },
+    frozenDates: { type: [String], default: [] },
     lastActiveDate: { type: String, default: null },
     leagueId: { type: Schema.Types.ObjectId, ref: "League", default: null },
     anonymousMode: { type: Boolean, default: false },
